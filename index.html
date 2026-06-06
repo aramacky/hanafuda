@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>花札 こいこい</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1a3a1a;background-image:radial-gradient(ellipse at center,#2d5a2d 0%,#1a3a1a 70%);min-height:100vh;font-family:'Hiragino Sans','Yu Gothic','Segoe UI',sans-serif;color:#fff;overflow-x:hidden;user-select:none;-webkit-user-select:none}
+
+/* Layout */
+.game{max-width:900px;margin:0 auto;padding:10px;position:relative}
+.header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;margin-bottom:8px}
+.header h1{font-size:22px;background:linear-gradient(135deg,#fbbf24,#f59e0b,#dc2626);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:3px}
+.round-info{font-size:13px;color:#a3e635;letter-spacing:1px}
+.scores{display:flex;gap:20px}
+.score-box{background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:6px 14px;font-size:13px}
+.score-box span{color:#fbbf24;font-weight:bold;font-size:16px;margin-left:4px}
+
+/* Card areas */
+.area{margin:6px 0;min-height:80px}
+.area-label{font-size:11px;color:rgba(255,255,255,0.4);letter-spacing:2px;text-transform:uppercase;margin-bottom:4px;padding-left:4px}
+.cards-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:80px;padding:4px}
+
+/* Cards */
+.card{width:60px;height:90px;border-radius:6px;cursor:pointer;position:relative;transition:transform .15s,box-shadow .15s;flex-shrink:0}
+.card:hover{transform:translateY(-4px);box-shadow:0 6px 20px rgba(0,0,0,0.4)}
+.card.selected{transform:translateY(-8px);box-shadow:0 8px 25px rgba(251,191,36,0.5);outline:2px solid #fbbf24}
+.card.match-highlight{animation:pulse .6s ease infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 8px rgba(251,191,36,0.4)}50%{box-shadow:0 0 20px rgba(251,191,36,0.8)}}
+.card.face-down{background:linear-gradient(135deg,#1e1e2e,#2d1b4e);border:2px solid #4a3670}
+.card.face-down::after{content:'';position:absolute;top:6px;left:6px;right:6px;bottom:6px;border:1px solid rgba(167,139,250,0.3);border-radius:3px;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(167,139,250,0.08) 4px,rgba(167,139,250,0.08) 8px)}
+.card canvas{border-radius:6px;display:block;width:60px;height:90px}
+
+/* Captured cards (small) */
+.captured-area{display:flex;gap:3px;flex-wrap:wrap;min-height:50px;padding:4px}
+.captured-area .card{width:40px;height:60px;cursor:default}
+.captured-area .card:hover{transform:none;box-shadow:none}
+.captured-area .card canvas{width:40px;height:60px}
+
+/* Yaku display */
+.yaku-panel{background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:8px 12px;margin:4px 0;min-height:30px}
+.yaku-list{display:flex;gap:10px;flex-wrap:wrap;font-size:12px}
+.yaku-item{color:#fbbf24;background:rgba(251,191,36,0.1);padding:2px 8px;border-radius:4px;border:1px solid rgba(251,191,36,0.3)}
+
+/* Overlay / Modal */
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.7);display:flex;justify-content:center;align-items:center;z-index:100}
+.modal-overlay.hidden{display:none}
+.modal{background:linear-gradient(135deg,#1a2e1a,#2d4a2d);border:2px solid rgba(251,191,36,0.4);border-radius:16px;padding:30px 40px;text-align:center;max-width:400px}
+.modal h2{font-size:26px;color:#fbbf24;margin-bottom:12px}
+.modal p{color:#d1d5db;margin-bottom:8px;font-size:15px}
+.modal .yaku-result{color:#a3e635;font-size:14px;margin:8px 0}
+.modal .score-result{font-size:22px;color:#fbbf24;font-weight:bold;margin:12px 0}
+.btn{background:linear-gradient(135deg,#b45309,#92400e);color:#fff;border:none;padding:10px 28px;font-size:16px;border-radius:8px;cursor:pointer;font-family:inherit;margin:4px;transition:transform .1s}
+.btn:hover{transform:scale(1.05)}
+.btn-secondary{background:linear-gradient(135deg,#374151,#1f2937)}
+.btn-koikoi{background:linear-gradient(135deg,#dc2626,#991b1b)}
+
+/* Message area */
+.message{text-align:center;padding:8px;font-size:15px;color:#fbbf24;min-height:32px;font-weight:bold}
+
+/* Field divider */
+.field-divider{height:1px;background:linear-gradient(to right,transparent,rgba(255,255,255,0.15),transparent);margin:4px 0}
+</style>
+</head>
+<body>
+
+<div class="game" id="game">
+  <div class="header">
+    <h1>花札 こいこい</h1>
+    <div class="round-info" id="roundInfo">第1局</div>
+    <div class="scores">
+      <div class="score-box">あなた<span id="playerTotal">0</span></div>
+      <div class="score-box">CPU<span id="cpuTotal">0</span></div>
+    </div>
+  </div>
+
+  <!-- CPU Hand -->
+  <div class="area">
+    <div class="area-label">CPU の手札</div>
+    <div class="cards-row" id="cpuHand"></div>
+  </div>
+
+  <!-- CPU Captured -->
+  <div class="area">
+    <div class="area-label">CPU の取り札</div>
+    <div class="captured-area" id="cpuCaptured"></div>
+    <div class="yaku-panel"><div class="yaku-list" id="cpuYaku"></div></div>
+  </div>
+
+  <div class="field-divider"></div>
+
+  <!-- Field -->
+  <div class="area">
+    <div class="area-label">場札</div>
+    <div class="cards-row" id="field"></div>
+  </div>
+
+  <div class="field-divider"></div>
+
+  <div class="message" id="message"></div>
+
+  <!-- Player Captured -->
+  <div class="area">
+    <div class="area-label">あなたの取り札</div>
+    <div class="captured-area" id="playerCaptured"></div>
+    <div class="yaku-panel"><div class="yaku-list" id="playerYaku"></div></div>
+  </div>
+
+  <!-- Player Hand -->
+  <div class="area">
+    <div class="area-label">あなたの手札</div>
+    <div class="cards-row" id="playerHand"></div>
+  </div>
+</div>
+
+<!-- Start Modal -->
+<div class="modal-overlay" id="startModal">
+  <div class="modal">
+    <h2>花札 こいこい</h2>
+    <p>全6局で勝負！</p>
+    <p style="font-size:13px;color:#9ca3af;margin-bottom:16px">手札から1枚選び、場札の同じ月の札と合わせて取ります。<br>役ができたら「こいこい」で続行か「勝負」で得点確定！</p>
+    <button class="btn" id="startBtn">はじめる</button>
+  </div>
+</div>
+
+<!-- Koi-Koi Modal -->
+<div class="modal-overlay hidden" id="koikoiModal">
+  <div class="modal">
+    <h2>役ができました！</h2>
+    <div class="yaku-result" id="koikoiYaku"></div>
+    <div class="score-result" id="koikoiScore"></div>
+    <p>こいこいしますか？</p>
+    <p style="font-size:12px;color:#9ca3af">こいこい：続行して得点を狙う（相手に取られるリスク）<br>勝負：この得点で確定</p>
+    <button class="btn btn-koikoi" id="koikoiBtn">こいこい！</button>
+    <button class="btn" id="shoubuBtn">勝負！</button>
+  </div>
+</div>
+
+<!-- Round End Modal -->
+<div class="modal-overlay hidden" id="roundModal">
+  <div class="modal">
+    <h2 id="roundTitle">局終了</h2>
+    <div class="yaku-result" id="roundYaku"></div>
+    <div class="score-result" id="roundScore"></div>
+    <button class="btn" id="nextRoundBtn">次の局へ</button>
+  </div>
+</div>
+
+<!-- Game End Modal -->
+<div class="modal-overlay hidden" id="endModal">
+  <div class="modal">
+    <h2 id="endTitle">対局終了</h2>
+    <div class="score-result" id="endScore"></div>
+    <button class="btn" id="restartBtn">もう一度</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  花札 こいこい - Hanafuda Koi-Koi
+// ============================================================
+
+// Card data: 48 cards, 12 months x 4
+// Types: hikari(光)=20, tane(タネ)=10, tanzaku(短冊)=5, kasu(カス)=1
+var MONTHS = [
+  {month:1,  name:'松',     flower:'松',     color:'#2d6a4f'},
+  {month:2,  name:'梅',     flower:'梅',     color:'#dc2626'},
+  {month:3,  name:'桜',     flower:'桜',     color:'#f472b6'},
+  {month:4,  name:'藤',     flower:'藤',     color:'#8b5cf6'},
+  {month:5,  name:'菖蒲',   flower:'菖蒲',   color:'#6366f1'},
+  {month:6,  name:'牡丹',   flower:'牡丹',   color:'#e11d48'},
+  {month:7,  name:'萩',     flower:'萩',     color:'#b45309'},
+  {month:8,  name:'芒',     flower:'芒',     color:'#ca8a04'},
+  {month:9,  name:'菊',     flower:'菊',     color:'#eab308'},
+  {month:10, name:'紅葉',   flower:'紅葉',   color:'#ea580c'},
+  {month:11, name:'柳',     flower:'柳',     color:'#65a30d'},
+  {month:12, name:'桐',     flower:'桐',     color:'#7c3aed'}
+];
+
+// All 48 cards
+var CARDS = [
+  // Month 1 - 松 (Pine)
+  {id:0,  month:1, type:'hikari',  name:'松に鶴',     points:20},
+  {id:1,  month:1, type:'tanzaku', name:'松に赤短',   points:5},
+  {id:2,  month:1, type:'kasu',    name:'松のカス①',  points:1},
+  {id:3,  month:1, type:'kasu',    name:'松のカス②',  points:1},
+  // Month 2 - 梅 (Plum)
+  {id:4,  month:2, type:'tane',    name:'梅に鶯',     points:10},
+  {id:5,  month:2, type:'tanzaku', name:'梅に赤短',   points:5},
+  {id:6,  month:2, type:'kasu',    name:'梅のカス①',  points:1},
+  {id:7,  month:2, type:'kasu',    name:'梅のカス②',  points:1},
+  // Month 3 - 桜 (Cherry)
+  {id:8,  month:3, type:'hikari',  name:'桜に幕',     points:20},
+  {id:9,  month:3, type:'tanzaku', name:'桜に赤短',   points:5},
+  {id:10, month:3, type:'kasu',    name:'桜のカス①',  points:1},
+  {id:11, month:3, type:'kasu',    name:'桜のカス②',  points:1},
+  // Month 4 - 藤 (Wisteria)
+  {id:12, month:4, type:'tane',    name:'藤に不如帰', points:10},
+  {id:13, month:4, type:'tanzaku', name:'藤に短冊',   points:5},
+  {id:14, month:4, type:'kasu',    name:'藤のカス①',  points:1},
+  {id:15, month:4, type:'kasu',    name:'藤のカス②',  points:1},
+  // Month 5 - 菖蒲 (Iris)
+  {id:16, month:5, type:'tane',    name:'菖蒲に八橋', points:10},
+  {id:17, month:5, type:'tanzaku', name:'菖蒲に短冊', points:5},
+  {id:18, month:5, type:'kasu',    name:'菖蒲のカス①',points:1},
+  {id:19, month:5, type:'kasu',    name:'菖蒲のカス②',points:1},
+  // Month 6 - 牡丹 (Peony)
+  {id:20, month:6, type:'tane',    name:'牡丹に蝶',   points:10},
+  {id:21, month:6, type:'tanzaku', name:'牡丹に青短', points:5},
+  {id:22, month:6, type:'kasu',    name:'牡丹のカス①',points:1},
+  {id:23, month:6, type:'kasu',    name:'牡丹のカス②',points:1},
+  // Month 7 - 萩 (Bush Clover)
+  {id:24, month:7, type:'tane',    name:'萩に猪',     points:10},
+  {id:25, month:7, type:'tanzaku', name:'萩に短冊',   points:5},
+  {id:26, month:7, type:'kasu',    name:'萩のカス①',  points:1},
+  {id:27, month:7, type:'kasu',    name:'萩のカス②',  points:1},
+  // Month 8 - 芒/薄 (Pampas)
+  {id:28, month:8, type:'hikari',  name:'芒に月',     points:20},
+  {id:29, month:8, type:'tane',    name:'芒に雁',     points:10},
+  {id:30, month:8, type:'kasu',    name:'芒のカス①',  points:1},
+  {id:31, month:8, type:'kasu',    name:'芒のカス②',  points:1},
+  // Month 9 - 菊 (Chrysanthemum)
+  {id:32, month:9, type:'tane',    name:'菊に盃',     points:10},
+  {id:33, month:9, type:'tanzaku', name:'菊に青短',   points:5},
+  {id:34, month:9, type:'kasu',    name:'菊のカス①',  points:1},
+  {id:35, month:9, type:'kasu',    name:'菊のカス②',  points:1},
+  // Month 10 - 紅葉 (Maple)
+  {id:36, month:10, type:'tane',   name:'紅葉に鹿',   points:10},
+  {id:37, month:10, type:'tanzaku',name:'紅葉に青短', points:5},
+  {id:38, month:10, type:'kasu',   name:'紅葉のカス①',points:1},
+  {id:39, month:10, type:'kasu',   name:'紅葉のカス②',points:1},
+  // Month 11 - 柳 (Willow)
+  {id:40, month:11, type:'hikari', name:'柳に小野道風',points:20},
+  {id:41, month:11, type:'tane',   name:'柳に燕',     points:10},
+  {id:42, month:11, type:'tanzaku',name:'柳に短冊',   points:5},
+  {id:43, month:11, type:'kasu',   name:'柳のカス',   points:1},
+  // Month 12 - 桐 (Paulownia)
+  {id:44, month:12, type:'hikari', name:'桐に鳳凰',   points:20},
+  {id:45, month:12, type:'kasu',   name:'桐のカス①',  points:1},
+  {id:46, month:12, type:'kasu',   name:'桐のカス②',  points:1},
+  {id:47, month:12, type:'kasu',   name:'桐のカス③',  points:1}
+];
+
+// Yaku definitions
+var YAKU = [
+  {name:'五光',      check:function(c){return countType(c,'hikari')===5;}, points:15},
+  {name:'四光',      check:function(c){var h=getType(c,'hikari');return h.length===4&&!hasCard(h,40);}, points:10},
+  {name:'雨四光',    check:function(c){return countType(c,'hikari')===4&&hasCard(getType(c,'hikari'),40);}, points:8},
+  {name:'三光',      check:function(c){var h=getType(c,'hikari');return h.length===3&&!hasCard(h,40);}, points:6},
+  {name:'猪鹿蝶',   check:function(c){return hasCard(c,24)&&hasCard(c,36)&&hasCard(c,20);}, points:5},
+  {name:'花見で一杯',check:function(c){return hasCard(c,8)&&hasCard(c,32);}, points:3},
+  {name:'月見で一杯',check:function(c){return hasCard(c,28)&&hasCard(c,32);}, points:3},
+  {name:'赤短',      check:function(c){return hasCard(c,1)&&hasCard(c,5)&&hasCard(c,9);}, points:6},
+  {name:'青短',      check:function(c){return hasCard(c,21)&&hasCard(c,33)&&hasCard(c,37);}, points:6},
+  {name:'タネ',      check:function(c){return countType(c,'tane')>=5;}, points:1, extra:'tane'},
+  {name:'短冊',      check:function(c){return countType(c,'tanzaku')>=5;}, points:1, extra:'tanzaku'},
+  {name:'カス',      check:function(c){return countType(c,'kasu')>=10;}, points:1, extra:'kasu'}
+];
+
+function countType(cards,type){var n=0;for(var i=0;i<cards.length;i++)if(CARDS[cards[i]].type===type)n++;return n;}
+function getType(cards,type){var r=[];for(var i=0;i<cards.length;i++)if(CARDS[cards[i]].type===type)r.push(cards[i]);return r;}
+function hasCard(cards,id){for(var i=0;i<cards.length;i++)if(cards[i]===id)return true;return false;}
+
+function calcYaku(cards) {
+  var result = [];
+  for (var i = 0; i < YAKU.length; i++) {
+    var y = YAKU[i];
+    if (y.check(cards)) {
+      var pts = y.points;
+      if (y.extra === 'tane') pts += countType(cards, 'tane') - 5;
+      if (y.extra === 'tanzaku') pts += countType(cards, 'tanzaku') - 5;
+      if (y.extra === 'kasu') pts += countType(cards, 'kasu') - 10;
+      result.push({ name: y.name, points: pts });
+    }
+  }
+  return result;
+}
+
+function totalYakuPoints(yaku) {
+  var t = 0;
+  for (var i = 0; i < yaku.length; i++) t += yaku[i].points;
+  return t;
+}
+
+// ============================================================
+//  Card rendering
+// ============================================================
+function renderCard(cardId, w, h) {
+  var c = document.createElement('canvas');
+  c.width = w * 2; c.height = h * 2;
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  var ctx = c.getContext('2d');
+  ctx.scale(2, 2);
+
+  var card = CARDS[cardId];
+  var mi = card.month - 1;
+  var month = MONTHS[mi];
+
+  // Background
+  var grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#fef3c7');
+  grad.addColorStop(1, '#fde68a');
+  ctx.fillStyle = grad;
+  roundRect(ctx, 0, 0, w, h, 4);
+  ctx.fill();
+
+  // Border
+  ctx.strokeStyle = '#92400e';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 0, 0, w, h, 4);
+  ctx.stroke();
+
+  // Inner border
+  ctx.strokeStyle = 'rgba(146,64,14,0.3)';
+  ctx.lineWidth = 0.5;
+  roundRect(ctx, 3, 3, w - 6, h - 6, 2);
+  ctx.stroke();
+
+  // Flower illustration area
+  var cx = w / 2, cy = h * 0.42;
+
+  // Draw themed illustration based on month and type
+  drawFlowerArt(ctx, card, month, cx, cy, w, h);
+
+  // Type indicator bar at bottom
+  var barColors = { hikari: '#dc2626', tane: '#7c3aed', tanzaku: '#2563eb', kasu: '#6b7280' };
+  var barH = 14;
+  ctx.fillStyle = barColors[card.type];
+  ctx.fillRect(3, h - barH - 3, w - 6, barH);
+
+  // Type text
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 8px sans-serif';
+  ctx.textAlign = 'center';
+  var typeNames = { hikari: '光', tane: 'タネ', tanzaku: '短冊', kasu: 'カス' };
+  ctx.fillText(typeNames[card.type], cx, h - 5);
+
+  // Month number
+  ctx.fillStyle = 'rgba(146,64,14,0.6)';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(card.month + '月', 6, 12);
+
+  // Flower name
+  ctx.textAlign = 'right';
+  ctx.fillText(month.flower, w - 6, 12);
+
+  return c;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawFlowerArt(ctx, card, month, cx, cy, w, h) {
+  var mc = month.color;
+  ctx.save();
+
+  switch(card.month) {
+    case 1: // Pine
+      drawPine(ctx, cx, cy, mc);
+      if (card.type === 'hikari') drawCrane(ctx, cx, cy - 8);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 8, '#dc2626');
+      break;
+    case 2: // Plum
+      drawPlumTree(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawBird(ctx, cx + 6, cy - 4, '#65a30d');
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 8, '#dc2626');
+      break;
+    case 3: // Cherry
+      drawCherryBlossoms(ctx, cx, cy);
+      if (card.type === 'hikari') drawCurtain(ctx, cx, cy + 8);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 8, '#dc2626');
+      break;
+    case 4: // Wisteria
+      drawWisteria(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawBird(ctx, cx, cy - 10, '#713f12');
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#dc2626');
+      break;
+    case 5: // Iris
+      drawIris(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawBridge(ctx, cx, cy + 14);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#dc2626');
+      break;
+    case 6: // Peony
+      drawPeony(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawButterfly(ctx, cx, cy - 10);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#3b82f6');
+      break;
+    case 7: // Bush Clover
+      drawBushClover(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawBoar(ctx, cx, cy + 6);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#dc2626');
+      break;
+    case 8: // Pampas
+      drawPampas(ctx, cx, cy, mc);
+      if (card.type === 'hikari') drawMoon(ctx, cx, cy - 14);
+      if (card.type === 'tane') drawGeese(ctx, cx, cy - 10);
+      break;
+    case 9: // Chrysanthemum
+      drawChrysanthemum(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawSakeCup(ctx, cx, cy - 6);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#3b82f6');
+      break;
+    case 10: // Maple
+      drawMaple(ctx, cx, cy, mc);
+      if (card.type === 'tane') drawDeer(ctx, cx, cy + 2);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#3b82f6');
+      break;
+    case 11: // Willow
+      drawWillow(ctx, cx, cy, mc);
+      if (card.type === 'hikari') drawManWithUmbrella(ctx, cx, cy);
+      if (card.type === 'tane') drawSwallow(ctx, cx, cy - 8);
+      if (card.type === 'tanzaku') drawTanzaku(ctx, cx, cy + 10, '#dc2626');
+      break;
+    case 12: // Paulownia
+      drawPaulownia(ctx, cx, cy, mc);
+      if (card.type === 'hikari') drawPhoenix(ctx, cx, cy - 8);
+      break;
+  }
+  ctx.restore();
+}
+
+// Simplified art functions
+function drawPine(ctx, cx, cy, c) {
+  ctx.fillStyle = c;
+  for (var i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 12 + i * 4, cy + 10 - i * 8);
+    ctx.lineTo(cx + 12 - i * 4, cy + 10 - i * 8);
+    ctx.lineTo(cx, cy - 10 - i * 5);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#713f12';
+  ctx.fillRect(cx - 2, cy + 10, 4, 10);
+}
+function drawCrane(ctx, cx, cy) {
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath(); ctx.arc(cx, cy - 4, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#333';ctx.lineWidth=0.8;
+  ctx.beginPath();ctx.moveTo(cx-10,cy-2);ctx.lineTo(cx-4,cy+2);ctx.moveTo(cx+4,cy+2);ctx.lineTo(cx+10,cy-2);ctx.stroke();
+}
+function drawPlumTree(ctx, cx, cy, c) {
+  ctx.fillStyle = '#713f12'; ctx.fillRect(cx - 2, cy - 5, 4, 25);
+  ctx.strokeStyle = '#713f12';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx-10,cy-8);ctx.moveTo(cx,cy-3);ctx.lineTo(cx+10,cy-10);ctx.stroke();
+  for(var i=0;i<5;i++){ctx.fillStyle=c;ctx.beginPath();ctx.arc(cx-8+i*5,cy-10+Math.sin(i)*5,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fef3c7';ctx.beginPath();ctx.arc(cx-8+i*5,cy-10+Math.sin(i)*5,1,0,Math.PI*2);ctx.fill();}
+}
+function drawBird(ctx, x, y, c) {
+  ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 5, y - 2, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f97316'; ctx.beginPath(); ctx.moveTo(x + 8, y - 2); ctx.lineTo(x + 11, y - 1); ctx.lineTo(x + 8, y); ctx.fill();
+}
+function drawCherryBlossoms(ctx, cx, cy) {
+  for (var i = 0; i < 7; i++) {
+    var a = (i / 7) * Math.PI * 2, r = 10;
+    var x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.7;
+    ctx.fillStyle = '#f9a8d4'; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fce7f3'; ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#713f12'; ctx.fillRect(cx - 1.5, cy + 8, 3, 14);
+}
+function drawCurtain(ctx, cx, cy) {
+  ctx.fillStyle = '#dc2626'; ctx.fillRect(cx - 14, cy - 2, 28, 14);
+  ctx.fillStyle = '#fbbf24'; ctx.fillRect(cx - 14, cy - 2, 28, 2);
+  ctx.fillRect(cx - 14, cy + 10, 28, 2);
+}
+function drawWisteria(ctx, cx, cy, c) {
+  ctx.strokeStyle = '#713f12';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx-12,cy-12);ctx.quadraticCurveTo(cx,cy-15,cx+12,cy-12);ctx.stroke();
+  for(var i=0;i<5;i++){for(var j=0;j<3;j++){ctx.fillStyle=j===0?'#c084fc':j===1?'#a855f7':'#7c3aed';ctx.beginPath();ctx.ellipse(cx-8+i*4,cy-6+j*6,2.5,2,0,0,Math.PI*2);ctx.fill();}}
+}
+function drawIris(ctx, cx, cy, c) {
+  for(var i=-1;i<=1;i++){ctx.fillStyle='#4f46e5';ctx.beginPath();ctx.ellipse(cx+i*6,cy-5,3,10,-0.2*i,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#22c55e';ctx.fillRect(cx-1,cy+5,2,16);
+  ctx.strokeStyle='#22c55e';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx,cy+10);ctx.lineTo(cx-8,cy+4);ctx.moveTo(cx,cy+10);ctx.lineTo(cx+8,cy+4);ctx.stroke();
+}
+function drawBridge(ctx, cx, cy) {
+  ctx.fillStyle = '#7c3aed';
+  ctx.fillRect(cx - 12, cy - 1, 24, 4);
+  ctx.fillRect(cx - 10, cy + 3, 2, 6);
+  ctx.fillRect(cx + 8, cy + 3, 2, 6);
+}
+function drawPeony(ctx, cx, cy, c) {
+  for(var i=0;i<6;i++){var a=(i/6)*Math.PI*2;ctx.fillStyle=i%2?'#fb7185':'#e11d48';ctx.beginPath();ctx.ellipse(cx+Math.cos(a)*6,cy+Math.sin(a)*6,5,4,a,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+}
+function drawButterfly(ctx, cx, cy) {
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath(); ctx.ellipse(cx - 6, cy, 6, 8, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + 6, cy, 6, 8, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#422006'; ctx.fillRect(cx - 0.5, cy - 5, 1, 10);
+}
+function drawBushClover(ctx, cx, cy, c) {
+  ctx.strokeStyle=c;ctx.lineWidth=1.5;
+  for(var i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(cx,cy+14);ctx.quadraticCurveTo(cx+i*10,cy,cx+i*14,cy-10);ctx.stroke();}
+  for(var i=0;i<8;i++){ctx.fillStyle='#f472b6';ctx.beginPath();ctx.arc(cx-10+i*3,cy-8+Math.sin(i*1.2)*4,2,0,Math.PI*2);ctx.fill();}
+}
+function drawBoar(ctx, cx, cy) {
+  ctx.fillStyle='#78350f';ctx.beginPath();ctx.ellipse(cx,cy,10,7,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(cx+8,cy-3,4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#fef3c7';
+  ctx.beginPath();ctx.arc(cx+11,cy-3,1.5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#1e1e1e';ctx.beginPath();ctx.arc(cx+10,cy-4,1,0,Math.PI*2);ctx.fill();
+}
+function drawPampas(ctx, cx, cy, c) {
+  for(var i=-2;i<=2;i++){ctx.strokeStyle='#a3a3a3';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx+i*3,cy+18);ctx.quadraticCurveTo(cx+i*6,cy,cx+i*5,cy-10);ctx.stroke();
+  ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(cx+i*5,cy-12,2,5,0.2*i,0,Math.PI*2);ctx.fill();}
+}
+function drawMoon(ctx, cx, cy) {
+  ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(cx,cy,10,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.arc(cx+2,cy-1,8,0,Math.PI*2);ctx.fill();
+}
+function drawGeese(ctx, cx, cy) {
+  ctx.strokeStyle='#1e1e1e';ctx.lineWidth=1.5;
+  for(var i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(cx+i*8-4,cy+i*3+2);ctx.quadraticCurveTo(cx+i*8,cy+i*3-2,cx+i*8+4,cy+i*3+2);ctx.stroke();}
+}
+function drawChrysanthemum(ctx, cx, cy, c) {
+  for(var i=0;i<12;i++){var a=(i/12)*Math.PI*2;ctx.fillStyle=i%2?'#fbbf24':'#eab308';ctx.beginPath();ctx.ellipse(cx+Math.cos(a)*6,cy+Math.sin(a)*6,3,5,a,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#854d0e';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+}
+function drawSakeCup(ctx, cx, cy) {
+  ctx.fillStyle='#dc2626';ctx.beginPath();ctx.moveTo(cx-7,cy);ctx.lineTo(cx+7,cy);ctx.lineTo(cx+5,cy+6);ctx.lineTo(cx-5,cy+6);ctx.fill();
+  ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(cx,cy+3,3,0,Math.PI*2);ctx.fill();
+}
+function drawMaple(ctx, cx, cy, c) {
+  for(var i=0;i<8;i++){var a=(i/8)*Math.PI*2,r=8+Math.sin(i*3)*3;ctx.fillStyle=i%3===0?'#dc2626':i%3===1?'#ea580c':'#f97316';ctx.beginPath();
+  ctx.moveTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);ctx.lineTo(cx+Math.cos(a+0.3)*4,cy+Math.sin(a+0.3)*4);ctx.lineTo(cx+Math.cos(a-0.3)*4,cy+Math.sin(a-0.3)*4);ctx.fill();}
+}
+function drawDeer(ctx, cx, cy) {
+  ctx.fillStyle='#a16207';ctx.beginPath();ctx.ellipse(cx,cy+4,8,5,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(cx-6,cy-4,4,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#713f12';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx-8,cy-7);ctx.lineTo(cx-10,cy-14);ctx.moveTo(cx-9,cy-11);ctx.lineTo(cx-6,cy-14);ctx.stroke();
+  ctx.fillStyle='#1e1e1e';ctx.beginPath();ctx.arc(cx-7,cy-5,1,0,Math.PI*2);ctx.fill();
+}
+function drawWillow(ctx, cx, cy, c) {
+  ctx.fillStyle='#713f12';ctx.fillRect(cx-2,cy-10,4,30);
+  ctx.strokeStyle=c;ctx.lineWidth=1;
+  for(var i=-2;i<=2;i++){ctx.beginPath();ctx.moveTo(cx+i*2,cy-8);ctx.quadraticCurveTo(cx+i*6,cy+5,cx+i*4,cy+18);ctx.stroke();}
+}
+function drawManWithUmbrella(ctx, cx, cy) {
+  ctx.fillStyle='#dc2626';ctx.beginPath();ctx.arc(cx,cy-8,8,Math.PI,0);ctx.fill();
+  ctx.fillStyle='#1e1e1e';ctx.beginPath();ctx.arc(cx,cy+2,4,0,Math.PI*2);ctx.fill();
+  ctx.fillRect(cx-3,cy+4,6,10);
+  ctx.fillStyle='#fde68a';ctx.beginPath();ctx.arc(cx,cy-1,3,0,Math.PI*2);ctx.fill();
+}
+function drawSwallow(ctx, cx, cy) {
+  ctx.fillStyle='#1e1e1e';
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx-10,cy-5);ctx.lineTo(cx-3,cy);ctx.fill();
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+10,cy-5);ctx.lineTo(cx+3,cy);ctx.fill();
+  ctx.beginPath();ctx.ellipse(cx,cy+1,3,2,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#dc2626';ctx.beginPath();ctx.arc(cx,cy-1,2,0,Math.PI*2);ctx.fill();
+}
+function drawPaulownia(ctx, cx, cy, c) {
+  ctx.fillStyle=c;
+  for(var i=-1;i<=1;i++){ctx.beginPath();ctx.ellipse(cx+i*8,cy-4,4,8,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#22c55e';
+  ctx.beginPath();ctx.ellipse(cx-6,cy+10,6,4,-0.3,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(cx+6,cy+10,6,4,0.3,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#713f12';ctx.fillRect(cx-1,cy+4,2,12);
+}
+function drawPhoenix(ctx, cx, cy) {
+  ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.ellipse(cx,cy+4,8,5,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#dc2626';
+  ctx.beginPath();ctx.moveTo(cx-6,cy);ctx.lineTo(cx-14,cy-8);ctx.lineTo(cx-4,cy-2);ctx.fill();
+  ctx.beginPath();ctx.moveTo(cx+6,cy);ctx.lineTo(cx+14,cy-8);ctx.lineTo(cx+4,cy-2);ctx.fill();
+  ctx.fillStyle='#f97316';ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fill();
+  // Tail
+  ctx.fillStyle='#dc2626';ctx.beginPath();ctx.moveTo(cx,cy+8);ctx.lineTo(cx-4,cy+18);ctx.lineTo(cx,cy+14);ctx.lineTo(cx+4,cy+18);ctx.fill();
+}
+function drawTanzaku(ctx, cx, cy, color) {
+  ctx.fillStyle = color; ctx.fillRect(cx - 4, cy - 8, 8, 18);
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 0.5; ctx.strokeRect(cx - 4, cy - 8, 8, 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(cx - 2, cy - 4, 4, 1); ctx.fillRect(cx - 2, cy - 1, 4, 1); ctx.fillRect(cx - 2, cy + 2, 4, 1);
+}
+
+// ============================================================
+//  Game state
+// ============================================================
+var playerHand, cpuHand, fieldCards, deck;
+var playerCaptured, cpuCaptured;
+var playerTotalScore, cpuTotalScore;
+var currentRound, totalRounds;
+var phase; // 'playerSelect', 'playerMatch', 'deckFlip', 'deckMatch', 'cpuTurn', 'roundEnd'
+var selectedCard, matchableCards;
+var playerKoiKoi, cpuKoiKoi;
+var previousPlayerYaku, previousCpuYaku;
+
+function shuffle2(arr) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
+function initRound() {
+  deck = [];
+  for (var i = 0; i < 48; i++) deck.push(i);
+  shuffle2(deck);
+
+  playerHand = deck.splice(0, 8);
+  cpuHand = deck.splice(0, 8);
+  fieldCards = deck.splice(0, 8);
+  playerCaptured = [];
+  cpuCaptured = [];
+  playerKoiKoi = false;
+  cpuKoiKoi = false;
+  previousPlayerYaku = [];
+  previousCpuYaku = [];
+  selectedCard = null;
+  matchableCards = [];
+  phase = 'playerSelect';
+  setMessage('手札から1枚選んでください');
+  renderAll();
+}
+
+// ============================================================
+//  UI rendering
+// ============================================================
+function createCardEl(cardId, faceDown, small) {
+  var el = document.createElement('div');
+  el.className = 'card' + (faceDown ? ' face-down' : '');
+  el.dataset.cardId = cardId;
+  if (!faceDown) {
+    var w = small ? 40 : 60;
+    var h = small ? 60 : 90;
+    el.appendChild(renderCard(cardId, w, h));
+  }
+  return el;
+}
+
+function renderAll() {
+  renderHand('cpuHand', cpuHand, true);
+  renderHand('playerHand', playerHand, false);
+  renderField();
+  renderCaptured('playerCaptured', playerCaptured);
+  renderCaptured('cpuCaptured', cpuCaptured);
+  renderYaku('playerYaku', playerCaptured);
+  renderYaku('cpuYaku', cpuCaptured);
+  document.getElementById('roundInfo').textContent = '第' + currentRound + '局 / ' + totalRounds;
+  document.getElementById('playerTotal').textContent = playerTotalScore;
+  document.getElementById('cpuTotal').textContent = cpuTotalScore;
+}
+
+function renderHand(containerId, hand, faceDown) {
+  var container = document.getElementById(containerId);
+  container.innerHTML = '';
+  for (var i = 0; i < hand.length; i++) {
+    var el = createCardEl(hand[i], faceDown);
+    if (!faceDown && phase === 'playerSelect') {
+      el.addEventListener('click', (function(cardId) {
+        return function() { playerSelectCard(cardId); };
+      })(hand[i]));
+    }
+    container.appendChild(el);
+  }
+}
+
+function renderField() {
+  var container = document.getElementById('field');
+  container.innerHTML = '';
+  for (var i = 0; i < fieldCards.length; i++) {
+    var el = createCardEl(fieldCards[i], false);
+    if (phase === 'playerMatch' && matchableCards.indexOf(fieldCards[i]) >= 0) {
+      el.classList.add('match-highlight');
+      el.addEventListener('click', (function(cardId) {
+        return function() { playerMatchCard(cardId); };
+      })(fieldCards[i]));
+    }
+    container.appendChild(el);
+  }
+}
+
+function renderCaptured(containerId, captured) {
+  var container = document.getElementById(containerId);
+  container.innerHTML = '';
+  // Sort by type
+  var sorted = captured.slice().sort(function(a, b) {
+    var order = { hikari: 0, tane: 1, tanzaku: 2, kasu: 3 };
+    return order[CARDS[a].type] - order[CARDS[b].type];
+  });
+  for (var i = 0; i < sorted.length; i++) {
+    container.appendChild(createCardEl(sorted[i], false, true));
+  }
+}
+
+function renderYaku(containerId, captured) {
+  var container = document.getElementById(containerId);
+  container.innerHTML = '';
+  var yaku = calcYaku(captured);
+  for (var i = 0; i < yaku.length; i++) {
+    var el = document.createElement('span');
+    el.className = 'yaku-item';
+    el.textContent = yaku[i].name + ' ' + yaku[i].points + '点';
+    container.appendChild(el);
+  }
+}
+
+function setMessage(msg) {
+  document.getElementById('message').textContent = msg;
+}
+
+// ============================================================
+//  Player turn
+// ============================================================
+function getFieldMatches(cardId) {
+  var month = CARDS[cardId].month;
+  var matches = [];
+  for (var i = 0; i < fieldCards.length; i++) {
+    if (CARDS[fieldCards[i]].month === month) matches.push(fieldCards[i]);
+  }
+  return matches;
+}
+
+function playerSelectCard(cardId) {
+  if (phase !== 'playerSelect') return;
+  selectedCard = cardId;
+  matchableCards = getFieldMatches(cardId);
+
+  if (matchableCards.length === 0) {
+    // Place on field
+    removeFromArray(playerHand, cardId);
+    fieldCards.push(cardId);
+    selectedCard = null;
+    setMessage('場に出しました。山札をめくります...');
+    renderAll();
+    setTimeout(function() { deckFlipPhase('player'); }, 600);
+  } else if (matchableCards.length === 1) {
+    // Auto match
+    removeFromArray(playerHand, cardId);
+    var matched = matchableCards[0];
+    removeFromArray(fieldCards, matched);
+    playerCaptured.push(cardId, matched);
+    selectedCard = null;
+    matchableCards = [];
+    setMessage('札を取りました！山札をめくります...');
+    renderAll();
+    setTimeout(function() { deckFlipPhase('player'); }, 600);
+  } else {
+    // Player chooses which to match
+    phase = 'playerMatch';
+    setMessage('場札を選んでください');
+    // Highlight hand card
+    renderAll();
+    // Re-render with selected highlight
+    var handContainer = document.getElementById('playerHand');
+    var cards = handContainer.children;
+    for (var i = 0; i < cards.length; i++) {
+      if (parseInt(cards[i].dataset.cardId) === cardId) {
+        cards[i].classList.add('selected');
+      }
+    }
+  }
+}
+
+function playerMatchCard(fieldCardId) {
+  if (phase !== 'playerMatch') return;
+  removeFromArray(playerHand, selectedCard);
+  removeFromArray(fieldCards, fieldCardId);
+  playerCaptured.push(selectedCard, fieldCardId);
+  selectedCard = null;
+  matchableCards = [];
+  setMessage('山札をめくります...');
+  renderAll();
+  setTimeout(function() { deckFlipPhase('player'); }, 600);
+}
+
+// ============================================================
+//  Deck flip phase
+// ============================================================
+function deckFlipPhase(who) {
+  if (deck.length === 0) {
+    afterDeckFlip(who);
+    return;
+  }
+  var drawn = deck.shift();
+  var captures = who === 'player' ? playerCaptured : cpuCaptured;
+  var matches = getFieldMatches(drawn);
+
+  if (matches.length === 0) {
+    fieldCards.push(drawn);
+    setMessage('山札: ' + CARDS[drawn].name + ' → 場に出します');
+    renderAll();
+    setTimeout(function() { afterDeckFlip(who); }, 600);
+  } else if (matches.length === 1) {
+    removeFromArray(fieldCards, matches[0]);
+    captures.push(drawn, matches[0]);
+    setMessage('山札: ' + CARDS[drawn].name + ' → ' + CARDS[matches[0]].name + 'と合札！');
+    renderAll();
+    setTimeout(function() { afterDeckFlip(who); }, 600);
+  } else {
+    // Multiple matches
+    if (who === 'player') {
+      // Let player choose
+      selectedCard = drawn;
+      matchableCards = matches;
+      phase = 'deckMatch';
+      setMessage('山札の ' + CARDS[drawn].name + ' と合わせる場札を選んでください');
+      renderAll();
+    } else {
+      // CPU picks best match
+      var pick = cpuPickMatch(matches);
+      removeFromArray(fieldCards, pick);
+      captures.push(drawn, pick);
+      setMessage('山札: ' + CARDS[drawn].name + ' → ' + CARDS[pick].name + 'と合札！');
+      renderAll();
+      setTimeout(function() { afterDeckFlip(who); }, 600);
+    }
+  }
+}
+
+// Hook into field click for deckMatch
+var origRenderField = renderField;
+renderField = function() {
+  var container = document.getElementById('field');
+  container.innerHTML = '';
+  for (var i = 0; i < fieldCards.length; i++) {
+    var el = createCardEl(fieldCards[i], false);
+    if ((phase === 'playerMatch' || phase === 'deckMatch') && matchableCards.indexOf(fieldCards[i]) >= 0) {
+      el.classList.add('match-highlight');
+      if (phase === 'deckMatch') {
+        el.addEventListener('click', (function(cardId) {
+          return function() { deckMatchCard(cardId); };
+        })(fieldCards[i]));
+      } else {
+        el.addEventListener('click', (function(cardId) {
+          return function() { playerMatchCard(cardId); };
+        })(fieldCards[i]));
+      }
+    }
+    container.appendChild(el);
+  }
+};
+
+function deckMatchCard(fieldCardId) {
+  if (phase !== 'deckMatch') return;
+  removeFromArray(fieldCards, fieldCardId);
+  playerCaptured.push(selectedCard, fieldCardId);
+  selectedCard = null;
+  matchableCards = [];
+  renderAll();
+  setTimeout(function() { afterDeckFlip('player'); }, 400);
+}
+
+function afterDeckFlip(who) {
+  var captures = who === 'player' ? playerCaptured : cpuCaptured;
+  var prevYaku = who === 'player' ? previousPlayerYaku : previousCpuYaku;
+  var currentYaku = calcYaku(captures);
+  var newYaku = findNewYaku(currentYaku, prevYaku);
+
+  if (newYaku.length > 0) {
+    if (who === 'player') {
+      previousPlayerYaku = currentYaku.slice();
+      // Show koi-koi choice
+      showKoiKoiChoice(currentYaku);
+    } else {
+      previousCpuYaku = currentYaku.slice();
+      // CPU decides koi-koi
+      var total = totalYakuPoints(currentYaku);
+      if (total < 7 && cpuHand.length > 1) {
+        cpuKoiKoi = true;
+        setMessage('CPUが「こいこい」しました！');
+        renderAll();
+        setTimeout(function() { startPlayerTurn(); }, 1000);
+      } else {
+        endRound('cpu', currentYaku);
+      }
+    }
+  } else {
+    if (who === 'player') {
+      // Check if hands empty
+      if (playerHand.length === 0 && cpuHand.length === 0) {
+        endRound('draw', []);
+      } else {
+        setTimeout(cpuTurn, 500);
+      }
+    } else {
+      if (playerHand.length === 0 && cpuHand.length === 0) {
+        endRound('draw', []);
+      } else {
+        startPlayerTurn();
+      }
+    }
+  }
+}
+
+function findNewYaku(current, previous) {
+  var newOnes = [];
+  for (var i = 0; i < current.length; i++) {
+    var found = false;
+    for (var j = 0; j < previous.length; j++) {
+      if (current[i].name === previous[j].name && current[i].points === previous[j].points) { found = true; break; }
+    }
+    if (!found) newOnes.push(current[i]);
+  }
+  return newOnes;
+}
+
+// ============================================================
+//  Koi-Koi choice
+// ============================================================
+function showKoiKoiChoice(yaku) {
+  var total = totalYakuPoints(yaku);
+  var yakuText = yaku.map(function(y) { return y.name + '(' + y.points + '点)'; }).join('、');
+  document.getElementById('koikoiYaku').textContent = yakuText;
+  document.getElementById('koikoiScore').textContent = (cpuKoiKoi ? total * 2 : total) + '点' + (cpuKoiKoi ? '（倍！）' : '');
+  document.getElementById('koikoiModal').classList.remove('hidden');
+}
+
+document.getElementById('koikoiBtn').addEventListener('click', function() {
+  document.getElementById('koikoiModal').classList.add('hidden');
+  playerKoiKoi = true;
+  setMessage('こいこい！ゲーム続行！');
+  renderAll();
+  if (cpuHand.length === 0 && playerHand.length === 0) {
+    endRound('draw', []);
+  } else {
+    setTimeout(cpuTurn, 500);
+  }
+});
+
+document.getElementById('shoubuBtn').addEventListener('click', function() {
+  document.getElementById('koikoiModal').classList.add('hidden');
+  var yaku = calcYaku(playerCaptured);
+  endRound('player', yaku);
+});
+
+// ============================================================
+//  CPU turn
+// ============================================================
+function cpuTurn() {
+  if (cpuHand.length === 0) {
+    if (playerHand.length === 0) { endRound('draw', []); return; }
+    startPlayerTurn();
+    return;
+  }
+  phase = 'cpuTurn';
+  setMessage('CPUのターン...');
+
+  setTimeout(function() {
+    // Simple AI: pick card that matches field, prefer higher-value matches
+    var bestCard = null, bestMatch = null, bestScore = -1;
+
+    for (var i = 0; i < cpuHand.length; i++) {
+      var matches = getFieldMatches(cpuHand[i]);
+      if (matches.length > 0) {
+        for (var j = 0; j < matches.length; j++) {
+          var s = CARDS[cpuHand[i]].points + CARDS[matches[j]].points;
+          if (s > bestScore) { bestScore = s; bestCard = cpuHand[i]; bestMatch = matches[j]; }
+        }
+      }
+    }
+
+    if (bestCard !== null) {
+      removeFromArray(cpuHand, bestCard);
+      removeFromArray(fieldCards, bestMatch);
+      cpuCaptured.push(bestCard, bestMatch);
+      setMessage('CPUが ' + CARDS[bestCard].name + ' で ' + CARDS[bestMatch].name + ' を取りました');
+    } else {
+      // Place lowest value card on field
+      cpuHand.sort(function(a, b) { return CARDS[a].points - CARDS[b].points; });
+      var discard = cpuHand[0];
+      removeFromArray(cpuHand, discard);
+      fieldCards.push(discard);
+      setMessage('CPUが ' + CARDS[discard].name + ' を場に出しました');
+    }
+
+    renderAll();
+    setTimeout(function() { deckFlipPhase('cpu'); }, 700);
+  }, 800);
+}
+
+function cpuPickMatch(matches) {
+  var best = matches[0], bestPts = CARDS[matches[0]].points;
+  for (var i = 1; i < matches.length; i++) {
+    if (CARDS[matches[i]].points > bestPts) { best = matches[i]; bestPts = CARDS[matches[i]].points; }
+  }
+  return best;
+}
+
+function startPlayerTurn() {
+  if (playerHand.length === 0) {
+    if (cpuHand.length === 0) { endRound('draw', []); return; }
+    cpuTurn();
+    return;
+  }
+  phase = 'playerSelect';
+  setMessage('手札から1枚選んでください');
+  renderAll();
+}
+
+// ============================================================
+//  Round end
+// ============================================================
+function endRound(winner, yaku) {
+  phase = 'roundEnd';
+  var pts = totalYakuPoints(yaku);
+  var title, yakuText, scoreText;
+
+  if (winner === 'draw') {
+    title = '引き分け';
+    yakuText = '役なし';
+    scoreText = '0点';
+  } else if (winner === 'player') {
+    if (cpuKoiKoi) pts *= 2;
+    playerTotalScore += pts;
+    title = 'あなたの勝ち！';
+    yakuText = yaku.map(function(y) { return y.name + '(' + y.points + '点)'; }).join('、');
+    scoreText = pts + '点獲得！' + (cpuKoiKoi ? '（こいこい倍）' : '');
+  } else {
+    if (playerKoiKoi) pts *= 2;
+    cpuTotalScore += pts;
+    title = 'CPUの勝ち';
+    yakuText = yaku.map(function(y) { return y.name + '(' + y.points + '点)'; }).join('、');
+    scoreText = 'CPU +' + pts + '点' + (playerKoiKoi ? '（こいこい倍）' : '');
+  }
+
+  document.getElementById('roundTitle').textContent = title;
+  document.getElementById('roundYaku').textContent = yakuText;
+  document.getElementById('roundScore').textContent = scoreText;
+  document.getElementById('playerTotal').textContent = playerTotalScore;
+  document.getElementById('cpuTotal').textContent = cpuTotalScore;
+
+  if (currentRound >= totalRounds) {
+    document.getElementById('roundModal').classList.add('hidden');
+    showGameEnd();
+  } else {
+    document.getElementById('roundModal').classList.remove('hidden');
+  }
+}
+
+document.getElementById('nextRoundBtn').addEventListener('click', function() {
+  document.getElementById('roundModal').classList.add('hidden');
+  currentRound++;
+  initRound();
+});
+
+function showGameEnd() {
+  var title, scoreText;
+  if (playerTotalScore > cpuTotalScore) {
+    title = '勝利！おめでとう！';
+  } else if (cpuTotalScore > playerTotalScore) {
+    title = '残念... CPUの勝ち';
+  } else {
+    title = '引き分け！';
+  }
+  scoreText = 'あなた ' + playerTotalScore + ' - ' + cpuTotalScore + ' CPU';
+
+  document.getElementById('endTitle').textContent = title;
+  document.getElementById('endScore').textContent = scoreText;
+  document.getElementById('endModal').classList.remove('hidden');
+}
+
+document.getElementById('restartBtn').addEventListener('click', function() {
+  document.getElementById('endModal').classList.add('hidden');
+  startGame();
+});
+
+// ============================================================
+//  Utilities
+// ============================================================
+function removeFromArray(arr, val) {
+  var idx = arr.indexOf(val);
+  if (idx >= 0) arr.splice(idx, 1);
+}
+
+// ============================================================
+//  Start
+// ============================================================
+function startGame() {
+  playerTotalScore = 0;
+  cpuTotalScore = 0;
+  currentRound = 1;
+  totalRounds = 6;
+  document.getElementById('startModal').classList.add('hidden');
+  document.getElementById('endModal').classList.add('hidden');
+  initRound();
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
